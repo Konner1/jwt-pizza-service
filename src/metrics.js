@@ -45,7 +45,7 @@ class Metrics {
       this.endpointLatencyCount++;
 
       // active users: anybody who made an authenticated request recently
-      if (req.user && req.user.id !== undefined) this.activeUsers.set(req.user.id, Date.now());
+      if (req.user) this.trackUser(req.user.id);
 
       // authentication attempts: login (PUT) and register (POST) on /api/auth
       const url = req.originalUrl.split('?')[0].replace(/\/$/, '');
@@ -54,10 +54,23 @@ class Metrics {
         else this.authFailure++;
       }
       // logout removes the user from the active set
-      if (url === '/api/auth' && req.method === 'DELETE' && req.user) this.activeUsers.delete(req.user.id);
+      if (url === '/api/auth' && req.method === 'DELETE' && req.user) this.removeUser(req.user.id);
     });
     next();
   };
+
+  // Mark a user active. Called on login/register (no token yet on that request) and on every authenticated request.
+  trackUser(id) {
+    if (id === undefined || id === null) return;
+    const isNew = !this.activeUsers.has(id);
+    this.activeUsers.set(id, Date.now());
+    if (isNew) console.log('[metrics] user added', id, 'size=', this.activeUsers.size); // TEMP DEBUG
+  }
+
+  removeUser(id) {
+    const removed = this.activeUsers.delete(id);
+    console.log('[metrics] user removed', id, removed, 'size=', this.activeUsers.size); // TEMP DEBUG
+  }
 
   // Call after the pizza factory responds. items = array of order items ({price})
   pizzaPurchase(success, latencyMs, items = []) {
@@ -81,7 +94,12 @@ class Metrics {
   }
   activeUserCount() {
     const cutoff = Date.now() - ACTIVE_USER_WINDOW_MS;
-    for (const [id, seen] of this.activeUsers) if (seen < cutoff) this.activeUsers.delete(id);
+    for (const [id, seen] of this.activeUsers) {
+      if (seen < cutoff) {
+        this.activeUsers.delete(id);
+        console.log('[metrics] user expired', id); // TEMP DEBUG
+      }
+    }
     return this.activeUsers.size;
   }
 
@@ -139,6 +157,8 @@ class Metrics {
     const cfg = config.metrics;
     if (!cfg || !cfg.endpointUrl || !cfg.apiKey) return; // not configured (e.g. tests)
     const body = JSON.stringify(this.buildPayload());
+    console.log('[metrics] active_users at send =', this.activeUsers.size); // TEMP DEBUG
+    console.log('[metrics] payload', body); // TEMP DEBUG
     try {
       const res = await fetch(cfg.endpointUrl, {
         method: 'POST',
