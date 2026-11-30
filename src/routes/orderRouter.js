@@ -74,6 +74,29 @@ orderRouter.get(
   })
 );
 
+// toggle chaos testing (only admins can change the state)
+let enableChaos = false;
+orderRouter.put(
+  '/chaos/:state',
+  authRouter.authenticateToken,
+  asyncHandler(async (req, res) => {
+    if (req.user.isRole(Role.Admin)) {
+      enableChaos = req.params.state === 'true';
+    }
+
+    res.json({ chaos: enableChaos });
+  })
+);
+
+// chaos monkey: randomly fail half of all order requests while enabled
+orderRouter.post('/', (req, res, next) => {
+  if (enableChaos && Math.random() < 0.5) {
+    metrics.pizzaFailure();
+    throw new StatusCodeError('Chaos monkey', 500);
+  }
+  next();
+});
+
 // createOrder
 orderRouter.post(
   '/',

@@ -81,3 +81,26 @@ test('creating an order requires auth', async () => {
   expect(res.status).toBe(401);
 });
 
+
+
+test('only an admin can toggle chaos', async () => {
+  const dinerRes = await request(app).put('/api/order/chaos/true').set('Authorization', `Bearer ${dinerToken}`);
+  expect(dinerRes.body).toEqual({ chaos: false });
+
+  const adminRes = await request(app).put('/api/order/chaos/true').set('Authorization', `Bearer ${adminToken}`);
+  expect(adminRes.body).toEqual({ chaos: true });
+
+  await request(app).put('/api/order/chaos/false').set('Authorization', `Bearer ${adminToken}`);
+});
+
+test('chaos makes orders fail randomly', async () => {
+  await request(app).put('/api/order/chaos/true').set('Authorization', `Bearer ${adminToken}`);
+  jest.spyOn(Math, 'random').mockReturnValue(0.1);
+
+  const res = await request(app).post('/api/order').set('Authorization', `Bearer ${dinerToken}`).send(orderRequest());
+  expect(res.status).toBe(500);
+  expect(res.body.message).toBe('Chaos monkey');
+
+  jest.restoreAllMocks();
+  await request(app).put('/api/order/chaos/false').set('Authorization', `Bearer ${adminToken}`);
+});

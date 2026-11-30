@@ -84,6 +84,11 @@ class Metrics {
     }
   }
 
+  // An order that failed before it ever reached the factory (e.g. chaos testing).
+  pizzaFailure() {
+    this.pizzaFailures++;
+  }
+
   // ---- system ----
   cpuPercent() {
     return Number(((os.loadavg()[0] / os.cpus().length) * 100).toFixed(2));
